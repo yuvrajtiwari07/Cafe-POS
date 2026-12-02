@@ -68,7 +68,7 @@ export function computeWalletSummary(
   const relevantBills = bills.filter((b) => {
     if (b.status !== 'paid') return false;
     if (!dateFilter) return true;
-    return getBusinessDateStr(b.createdAt, openingTime, closingTime) === dateFilter;
+    return getBusinessDateStr(b.paidAt || b.createdAt, openingTime, closingTime) === dateFilter;
   });
 
   const relevantLedger = ledger.filter((entry) => {
@@ -86,6 +86,8 @@ export function computeWalletSummary(
       cashSales += b.grandTotal || 0;
     } else if (b.paymentMode === 'upi') {
       upiSales += b.grandTotal || 0;
+    } else if (b.paymentMode === 'pending') {
+      return;
     } else if (b.paymentMode === 'card') {
       cardPosSales += b.grandTotal || 0;
     } else if (b.paymentMode === 'split' && b.splitDetails) {

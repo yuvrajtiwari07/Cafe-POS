@@ -13,7 +13,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { Bill, Cafe } from '../types';
-import { updateLocalBillStatus } from '../services/storage';
+import { updateLocalBill, updateLocalBillStatus } from '../services/storage';
 import { reverseInventoryForOrder } from '../services/inventoryEngine';
 import { syncBillToSheets } from '../services/googleSheetsSync';
 import {
@@ -219,6 +219,19 @@ export const TransactionsLog: React.FC<TransactionsLogProps> = ({
     }
   };
 
+  const changePaymentMode = (bill: Bill, mode: string) => {
+    if (mode === bill.paymentMode) return;
+    const pending = mode === 'pending';
+    const updated = updateLocalBill(cafe.id, bill.id, {
+      paymentMode: mode as Bill['paymentMode'],
+      status: pending ? 'pending' : 'paid',
+      paidAt: pending ? undefined : (bill.status === 'pending' ? new Date().toISOString() : bill.paidAt || bill.createdAt),
+      splitDetails: mode === 'split' ? (bill.splitDetails || { cash: bill.grandTotal, upi: 0 }) : undefined,
+    });
+    if (updated) syncBillToSheets(cafe, updated).catch(() => {});
+    showToast(pending ? `${bill.billNumber} marked as pending.` : `${bill.billNumber} marked ${mode === 'split' ? 'split' : mode}.`, 'success');
+  };
+
   const activeWindowDate =
     dateFilter === 'yesterday'
       ? addDaysToLocalDateStr(currentBizToday, -1)
@@ -395,8 +408,8 @@ export const TransactionsLog: React.FC<TransactionsLogProps> = ({
             <option value="all">All Modes</option>
             <option value="upi">UPI QR</option>
             <option value="cash">Cash</option>
-            <option value="card">Card POS</option>
             <option value="split">Split (Cash + UPI)</option>
+            <option value="pending">Pending</option>
           </select>
 
           {/* Status Selector */}
@@ -407,6 +420,7 @@ export const TransactionsLog: React.FC<TransactionsLogProps> = ({
           >
             <option value="all">All Status</option>
             <option value="paid">Paid</option>
+            <option value="pending">Pending</option>
             <option value="void">Void</option>
           </select>
         </div>
@@ -508,11 +522,19 @@ export const TransactionsLog: React.FC<TransactionsLogProps> = ({
                           ? 'bg-amber-100 text-amber-800'
                           : bill.paymentMode === 'split'
                           ? 'bg-purple-100 text-purple-800'
+                          : bill.paymentMode === 'pending'
+                          ? 'bg-amber-100 text-amber-800'
                           : 'bg-indigo-100 text-indigo-800'
                       }`}
                     >
-                      {bill.paymentMode}
+                      {bill.status === 'void' ? bill.paymentMode : (
+                        <select value={bill.paymentMode} onClick={(e) => e.stopPropagation()} onChange={(e) => changePaymentMode(bill, e.target.value)} className="inline-block max-w-[100px] px-1.5 py-0.5 rounded-md border border-[#eedecb] text-[10px] font-bold uppercase bg-white">
+                          {bill.paymentMode === 'card' && <option value="card">Card (legacy)</option>}
+                          <option value="upi">UPI</option><option value="cash">Cash</option><option value="split">Split</option><option value="pending">Pending</option>
+                        </select>
+                      )}
                     </span>
+                      {bill.status === 'pending' && <span className="text-[9px] text-amber-700 block font-semibold">Payment due</span>}
                     {bill.paymentMode === 'split' && bill.splitDetails && (
                       <span className="text-[9px] text-purple-700 block font-mono">
                         C:₹{bill.splitDetails.cash || 0} | U:₹{bill.splitDetails.upi || 0}
@@ -557,7 +579,7 @@ export const TransactionsLog: React.FC<TransactionsLogProps> = ({
                       </button>
 
                       {/* Void action */}
-                      {bill.status === 'paid' && (
+                      {(bill.status === 'paid' || bill.status === 'pending') && (
                         <button
                           onClick={() => handleVoidBill(bill)}
                           className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"

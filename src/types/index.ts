@@ -1,7 +1,7 @@
 export type TabType = 'pos' | 'history' | 'reports' | 'menu' | 'inventory' | 'staff' | 'settings';
 export type OrderType = 'dine-in' | 'takeaway' | 'delivery';
-export type PaymentMode = 'upi' | 'cash' | 'card' | 'split';
-export type BillStatus = 'paid' | 'void';
+export type PaymentMode = 'upi' | 'cash' | 'card' | 'pending' | 'split'; // card retained for older bills
+export type BillStatus = 'paid' | 'pending' | 'void';
 export type StaffRole = 'owner' | 'manager' | 'cashier' | 'staff';
 export type InventoryUnit = 'ml' | 'L' | 'g' | 'kg' | 'piece' | 'packet';
 export type InventoryMode = 'STRICT' | 'WARNING' | 'TRACK_ONLY';
@@ -138,6 +138,7 @@ export interface Bill {
   cashierName: string;
   cashierEmail?: string; // email of the generator for work log & performance
   createdAt: string;
+  paidAt?: string; // Actual collection time; differs from createdAt for pending bills
   syncedAt?: string;
   isSynced: boolean; // false when queued offline
   isReprint?: boolean; // Watermarks receipt with *** DUPLICATE ***

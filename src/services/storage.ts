@@ -147,7 +147,7 @@ export function saveBillLocally(bill: Bill): void {
   window.dispatchEvent(new CustomEvent('bills_updated', { detail: bill }));
 }
 
-export function updateLocalBillStatus(cafeId: string, billId: string, status: 'paid' | 'void'): void {
+export function updateLocalBillStatus(cafeId: string, billId: string, status: 'paid' | 'pending' | 'void'): void {
   const current = getLocalBills(cafeId);
   const updated = current.map((b) => (b.id === billId ? { ...b, status, isSynced: false } : b));
   localStorage.setItem(`billdedo_sb1_bills_${cafeId}`, JSON.stringify(updated));
@@ -158,6 +158,20 @@ export function updateLocalBillStatus(cafeId: string, billId: string, status: 'p
   }
 
   window.dispatchEvent(new CustomEvent('bills_updated'));
+}
+
+export function updateLocalBill(cafeId: string, billId: string, updates: Partial<Bill>): Bill | undefined {
+  const current = getLocalBills(cafeId);
+  let target: Bill | undefined;
+  const updated = current.map((bill) => {
+    if (bill.id !== billId) return bill;
+    target = { ...bill, ...updates, isSynced: false };
+    return target;
+  });
+  localStorage.setItem(`billdedo_sb1_bills_${cafeId}`, JSON.stringify(updated));
+  if (target) enqueuePendingBill(target);
+  window.dispatchEvent(new CustomEvent('bills_updated'));
+  return target;
 }
 
 // Pending Sync Queue

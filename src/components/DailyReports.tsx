@@ -62,14 +62,20 @@ export const DailyReports: React.FC<DailyReportsProps> = ({
   // Compute daily metrics for selected business date (respecting cafe opening & closing times)
   const metrics = useMemo(() => {
     const dayBills = bills.filter(
-      (b) => getBusinessDateStr(b.createdAt, cafe.openingTime, cafe.closingTime) === selectedDate && b.status === 'paid'
+      (b) => getBusinessDateStr(b.createdAt, cafe.openingTime, cafe.closingTime) === selectedDate && b.status !== 'void'
     );
+    const collectedBills = bills.filter((b) => b.status === 'paid' &&
+      getBusinessDateStr(b.paidAt || b.createdAt, cafe.openingTime, cafe.closingTime) === selectedDate);
+    const pendingBills = bills.filter((b) => b.status !== 'void' &&
+      getBusinessDateStr(b.createdAt, cafe.openingTime, cafe.closingTime) <= selectedDate &&
+      (b.status === 'pending' || getBusinessDateStr(b.paidAt || b.createdAt, cafe.openingTime, cafe.closingTime) > selectedDate));
+    const pendingReceived = collectedBills.filter((b) => getBusinessDateStr(b.createdAt, cafe.openingTime, cafe.closingTime) < selectedDate);
 
     const totalBills = dayBills.length;
     const grossSales = dayBills.reduce((s, b) => s + b.subtotal, 0);
     const totalDiscounts = dayBills.reduce((s, b) => s + b.discountAmount, 0);
     const totalTax = dayBills.reduce((s, b) => s + b.taxAmount, 0);
-    const netRevenue = dayBills.reduce((s, b) => s + b.grandTotal, 0);
+    const netRevenue = collectedBills.reduce((s, b) => s + b.grandTotal, 0);
 
     let upiSales = 0;
     let cashSales = 0;
@@ -78,13 +84,15 @@ export const DailyReports: React.FC<DailyReportsProps> = ({
     let cashCount = 0;
     let cardCount = 0;
 
-    dayBills.forEach((b) => {
+    collectedBills.forEach((b) => {
       if (b.paymentMode === 'upi') {
         upiSales += b.grandTotal;
         upiCount++;
       } else if (b.paymentMode === 'cash') {
         cashSales += b.grandTotal;
         cashCount++;
+      } else if (b.paymentMode === 'pending') {
+        // Pending bills are excluded from collections until their paidAt date.
       } else if (b.paymentMode === 'card') {
         cardSales += b.grandTotal;
         cardCount++;
@@ -133,7 +141,7 @@ export const DailyReports: React.FC<DailyReportsProps> = ({
 
     // Staff Performance calculation
     const staffMap: { [key: string]: any } = {};
-    dayBills.forEach((b) => {
+    collectedBills.forEach((b) => {
       const key = b.cashierEmail || b.cashierId || b.cashierName || 'Unknown';
       if (!staffMap[key]) {
         staffMap[key] = {
@@ -171,6 +179,10 @@ export const DailyReports: React.FC<DailyReportsProps> = ({
       totalDiscounts,
       totalTax,
       netRevenue,
+      pendingAmount: pendingBills.reduce((sum, b) => sum + b.grandTotal, 0),
+      pendingCount: pendingBills.length,
+      pendingReceivedAmount: pendingReceived.reduce((sum, b) => sum + b.grandTotal, 0),
+      pendingReceivedCount: pendingReceived.length,
       upiSales,
       upiCount,
       cashSales,
@@ -425,6 +437,16 @@ export const DailyReports: React.FC<DailyReportsProps> = ({
                 </div>
                 <span className="font-extrabold text-[#2b2320] tabular-nums">₹{metrics.cardSales.toFixed(2)}</span>
               </div>
+              {metrics.pendingReceivedAmount > 0 && (
+                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold">
+                  Previous pending payments received today: ₹{metrics.pendingReceivedAmount.toFixed(2)} ({metrics.pendingReceivedCount} bills)
+                </div>
+              )}
+              {metrics.pendingAmount > 0 && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
+                  Pending at end of this business day: ₹{metrics.pendingAmount.toFixed(2)} ({metrics.pendingCount} bills)
+                </div>
+              )}
             </div>
           </div>
 

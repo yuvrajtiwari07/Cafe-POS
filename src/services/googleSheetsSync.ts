@@ -142,6 +142,7 @@ function normalizePaymentModeLabel(mode: PaymentMode): string {
   if (mode === 'cash') return 'Cash';
   if (mode === 'upi') return 'UPI';
   if (mode === 'card') return 'Card';
+  if (mode === 'pending') return 'Pending';
   return 'Split';
 }
 

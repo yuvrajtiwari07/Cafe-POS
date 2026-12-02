@@ -7,7 +7,6 @@ import {
   Printer,
   QrCode,
   Banknote,
-  CreditCard,
   UtensilsCrossed,
   ShoppingBag,
   Bike,
@@ -98,7 +97,7 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
     return cleaned;
   });
 
-  // Up to 5 extra custom tables with customer names in place of table numbers
+  // Custom tables with customer names in place of table numbers
   const [customTables, setCustomTables] = useState<string[]>(() => {
     return getCustomTables(cafe.id);
   });
@@ -111,6 +110,7 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
   const [activeTableId, setActiveTableId] = useState<string>('Table 1');
   const [customTableName, setCustomTableName] = useState<string>('');
   const [showAddTableInput, setShowAddTableInput] = useState<boolean>(false);
+  const [swapSource, setSwapSource] = useState<string | null>(null);
 
   // Active table's tender & settings - UPI QR default is NO per user request
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('upi');
@@ -205,6 +205,25 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
       console.warn('Could not initialize table listener', e);
     }
   }, [cafe.id, user]);
+
+  const swapTableOrders = async (firstId: string, secondId: string) => {
+    if (firstId === secondId) return;
+    const emptyOrder = (id: string): TableOrder => ({ id, tableNumber: id, orderType: 'dine-in', items: [], subtotal: 0, grandTotal: 0, updatedAt: new Date().toISOString() });
+    const first = tables[firstId] || emptyOrder(firstId);
+    const second = tables[secondId] || emptyOrder(secondId);
+    const updated = {
+      ...tables,
+      [firstId]: { ...second, id: firstId, tableNumber: firstId, updatedAt: new Date().toISOString() },
+      [secondId]: { ...first, id: secondId, tableNumber: secondId, updatedAt: new Date().toISOString() },
+    };
+    setTables(updated);
+    saveAllLocalTables(cafe.id, updated);
+    if (user) {
+      await Promise.all([firstId, secondId].map((id) => setDoc(doc(db, 'cafes', cafe.id, 'tables', id), cleanData(updated[id]))));
+    }
+    setSwapSource(null);
+    showToast(`Orders swapped between ${firstId} and ${secondId}.`, 'success');
+  };
 
   // Active table order data
   const currentTableOrder: TableOrder = useMemo(() => {
@@ -584,11 +603,12 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
         orderType,
         tableOrToken: activeTableId,
         customerMobile: customerMobile.trim() || undefined,
-        status: 'paid',
+        status: paymentMode === 'pending' ? 'pending' : 'paid',
         cashierId: cashierId || 'staff',
         cashierName: '',
         cashierEmail: '',
         createdAt: new Date().toISOString(),
+        paidAt: paymentMode === 'pending' ? undefined : new Date().toISOString(),
         isSynced: false,
         idempotencyKey,
       };
@@ -666,7 +686,7 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
     onBillCreated(proformaBill);
   };
 
-  // Calculate active tables count & list of all known tables (4 fixed + up to 5 custom customer tables)
+  // Calculate active tables count & list of all known tables
   const allKnownTableIds = useMemo(() => {
     return [...FIXED_TABLE_IDS, ...customTables];
   }, [customTables]);
@@ -687,10 +707,6 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
   const handleAddCustomTable = (custName: string, autoEnterPos = true) => {
     const trimmed = custName.trim();
     if (!trimmed) return;
-    if (customTables.length >= 5) {
-      showToast('Maximum 5 extra customer tables allowed.', 'warning');
-      return;
-    }
     if (FIXED_TABLE_IDS.includes(trimmed) || customTables.includes(trimmed)) {
       showToast('A table with this name already exists.', 'warning');
       setActiveTableId(trimmed);
@@ -758,17 +774,12 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
             {!showAddTableInput ? (
               <button
                 onClick={() => {
-                  if (customTables.length >= 5) {
-                    showToast('Maximum 5 custom customer tables allowed.', 'warning');
-                    return;
-                  }
                   setShowAddTableInput(true);
                 }}
-                disabled={customTables.length >= 5}
                 className="flex items-center gap-1.5 px-3.5 py-2.5 bg-[#ea580c] hover:bg-[#c2410c] disabled:opacity-40 text-white rounded-2xl text-xs font-bold transition shadow-xs cursor-pointer active:scale-95"
               >
                 <Plus className="w-4 h-4" />
-                <span>+ Customer Table ({customTables.length}/5)</span>
+                <span>+ Customer Table ({customTables.length})</span>
               </button>
             ) : (
               <div className="flex items-center gap-1.5 bg-[#f4ebe1] p-1 rounded-2xl border border-[#eedecb]">
@@ -826,7 +837,7 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
           </div>
 
           <span className="text-[11px] text-[#7d6e67]">
-            Tip: Click any table card to enter the full item catalog & POS.
+            {swapSource ? `Choose another table to swap its order with ${swapSource}.` : 'Tip: Click any table card to enter the full item catalog & POS.'}
           </span>
         </div>
 
@@ -847,6 +858,10 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
               <div
                 key={tId}
                 onClick={() => {
+                  if (swapSource && swapSource !== tId) {
+                    void swapTableOrders(swapSource, tId);
+                    return;
+                  }
                   setActiveTableId(tId);
                   setViewMode('pos');
                 }}
@@ -876,6 +891,9 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <button type="button" onClick={(e) => { e.stopPropagation(); if (swapSource) void swapTableOrders(swapSource, tId); else setSwapSource(tId); }} title={swapSource ? `Swap with ${swapSource}` : 'Choose another table to swap orders'} className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${swapSource === tId ? 'bg-orange-600 text-white border-orange-600' : 'bg-white text-[#7d6e67] border-[#eedecb]'}`}>
+                        {swapSource === tId ? 'Selected' : 'Swap'}
+                      </button>
                       {isOccupied ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-[#5c1d07] text-white shadow-xs">
                           <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
@@ -1019,9 +1037,8 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
             );
           })}
 
-          {/* Quick "+ New Customer Table" card if under 5 custom tables */}
-          {customTables.length < 5 && (
-            <div
+          {/* Quick "+ New Customer Table" card */}
+          <div
               onClick={() => setShowAddTableInput(true)}
               className="rounded-3xl p-5 border-2 border-dashed border-[#e3d3c2] hover:border-[#ea580c] bg-[#fffbf5]/40 hover:bg-[#fffbf5] flex flex-col items-center justify-center text-center transition cursor-pointer min-h-[220px]"
             >
@@ -1032,10 +1049,9 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
                 + New Customer Table
               </h4>
               <p className="text-[11px] text-[#7d6e67] max-w-[180px] mt-1">
-                Add a guest by name ({customTables.length}/5 used). Custom name displays across bills & KOT.
+                Add a guest by name. Custom name displays across bills & KOT.
               </p>
-            </div>
-          )}
+          </div>
         </div>
       </div>
     );
@@ -1867,15 +1883,15 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
               <span>Cash</span>
             </button>
             <button
-              onClick={() => setPaymentMode('card')}
+              onClick={() => setPaymentMode('pending')}
               className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer border ${
-                paymentMode === 'card'
+                paymentMode === 'pending'
                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                   : 'bg-white text-[#2b2320] border-[#eedecb] hover:bg-indigo-50'
               }`}
             >
-              <CreditCard className="w-3 h-3" />
-              <span>Card</span>
+              <Clock className="w-3 h-3" />
+              <span>Pending</span>
             </button>
             <button
               onClick={() => {
