@@ -30,7 +30,7 @@ import {
   Clock,
   Eye,
 } from 'lucide-react';
-import { Bill, Cafe, MenuItem, OrderItem, OrderType, PaymentMode, TableOrder, KitchenOrderTicket } from '../types';
+import { Bill, Cafe, ClearedOrderAudit, MenuItem, OrderItem, OrderType, PaymentMode, TableOrder, KitchenOrderTicket } from '../types';
 import {
   getNextBillNumber,
   saveBillLocally,
@@ -40,6 +40,7 @@ import {
   saveAllLocalTables,
   getCustomTables,
   saveCustomTables,
+  saveClearedOrderAudit,
 } from '../services/storage';
 import { db, cleanData } from '../database';
 import { doc, collection, onSnapshot, setDoc, deleteDoc } from '../database';
@@ -430,6 +431,26 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
 
   // Clear Table completely
   const handleClearCurrentTable = async (tableToClear = activeTableId) => {
+    const tableOrder = tables[tableToClear] || (tableToClear === activeTableId ? currentTableOrder : undefined);
+    const unbilled = (tableOrder?.items || []).filter((item) => !item.isBilled);
+    if (tableOrder && unbilled.length > 0) {
+      const clearedAt = new Date().toISOString();
+      const audit: ClearedOrderAudit = {
+        id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        cafeId: cafe.id,
+        tableNumber: tableToClear,
+        order: { ...tableOrder, items: unbilled },
+        clearedAt,
+        clearedBy: user?.displayName || user?.email || 'Staff',
+      };
+      saveClearedOrderAudit(audit);
+      if (user && cafe.id !== 'default-corner-cafe') {
+        setDoc(doc(db, 'cafes', cafe.id, 'clearedOrderAudits', audit.id), cleanData(audit)).catch((e) =>
+          console.warn('Could not sync cleared order audit', e)
+        );
+      }
+    }
+
     // 1. Remove from local state
     setTables((prev) => {
       const next = { ...prev };
@@ -1053,6 +1074,7 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({
               </p>
           </div>
         </div>
+
       </div>
     );
   };

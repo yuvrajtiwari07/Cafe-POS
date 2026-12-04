@@ -26,6 +26,8 @@ import { isBluetoothConnected, getConnectedDeviceName } from './services/escpos'
 import { Header } from './components/Header';
 import { BillingPOS } from './components/BillingPOS';
 import { TransactionsLog } from './components/TransactionsLog';
+import { PendingPayments } from './components/PendingPayments';
+import { ClearedOrderAudit } from './components/ClearedOrderAudit';
 import { DailyReports } from './components/DailyReports';
 import { MenuManager } from './components/MenuManager';
 import { ReceiptModal } from './components/ReceiptModal';
@@ -446,6 +448,14 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'pendingPayments' && (
+          <PendingPayments
+            cafe={activeCafe}
+            bills={bills}
+            onSelectBillToPrint={(bill) => setReceiptBill(bill)}
+          />
+        )}
+
         {activeTab === 'reports' && (
           <DailyReports
             cafe={activeCafe}
@@ -471,6 +481,10 @@ export default function App() {
             menu={menu}
             user={user}
           />
+        )}
+
+        {activeTab === 'clearedAudit' && user?.uid === activeCafe.ownerId && (
+          <ClearedOrderAudit cafe={activeCafe} user={user} />
         )}
 
         {activeTab === 'staff' && (

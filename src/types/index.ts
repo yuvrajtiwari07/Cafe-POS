@@ -1,8 +1,8 @@
-export type TabType = 'pos' | 'history' | 'reports' | 'menu' | 'inventory' | 'staff' | 'settings';
+export type TabType = 'pos' | 'history' | 'pendingPayments' | 'reports' | 'menu' | 'inventory' | 'clearedAudit' | 'staff' | 'settings';
 export type OrderType = 'dine-in' | 'takeaway' | 'delivery';
 export type PaymentMode = 'upi' | 'cash' | 'card' | 'pending' | 'split'; // card retained for older bills
 export type BillStatus = 'paid' | 'pending' | 'void';
-export type StaffRole = 'owner' | 'manager' | 'cashier' | 'staff';
+export type StaffRole = 'owner' | 'manager' | 'staff';
 export type InventoryUnit = 'ml' | 'L' | 'g' | 'kg' | 'piece' | 'packet';
 export type InventoryMode = 'STRICT' | 'WARNING' | 'TRACK_ONLY';
 
@@ -97,6 +97,15 @@ export interface TableOrder {
   orderNumber?: string;
   isCustomTable?: boolean; // Whether this is a custom named table instead of a fixed numbered table
   customerName?: string; // Custom customer name displayed in place of table number
+}
+
+export interface ClearedOrderAudit {
+  id: string;
+  cafeId: string;
+  tableNumber: string;
+  order: TableOrder;
+  clearedAt: string;
+  clearedBy?: string;
 }
 
 export interface SplitPaymentDetail {

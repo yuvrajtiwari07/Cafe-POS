@@ -8,7 +8,7 @@ export const db = supabase;
 export type Unsubscribe = () => void;
 const tables: Record<string, string> = {
   menu: 'menu_items', bills: 'bills', ledger: 'ledger_entries', settings: 'cafe_settings',
-  tables: 'active_tables', inventory: 'inventory_items', recipes: 'recipes', inventoryMovements: 'inventory_movements',
+  tables: 'active_tables', clearedOrderAudits: 'cleared_order_audits', inventory: 'inventory_items', recipes: 'recipes', inventoryMovements: 'inventory_movements',
 };
 type Constraint = { kind: 'where'; field: string; op: string; value: any }
   | { kind: 'order'; field: string; direction: 'asc' | 'desc' } | { kind: 'limit'; count: number };

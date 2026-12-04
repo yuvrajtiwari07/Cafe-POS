@@ -244,6 +244,14 @@ export const Header: React.FC<HeaderProps> = ({
             Transactions & Reprint
           </button>
           <button
+            onClick={() => setActiveTab('pendingPayments')}
+            className={`px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition whitespace-nowrap cursor-pointer ${
+              activeTab === 'pendingPayments' ? 'bg-[#ea580c] text-white shadow-xs' : 'text-[#615149] hover:bg-[#f2e6d7] hover:text-[#2b2320]'
+            }`}
+          >
+            Pending Payments
+          </button>
+          <button
             onClick={() => setActiveTab('reports')}
             className={`px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition whitespace-nowrap cursor-pointer ${
               activeTab === 'reports'
@@ -273,6 +281,16 @@ export const Header: React.FC<HeaderProps> = ({
           >
             Inventory & Stock
           </button>
+          {user?.uid === cafe.ownerId && (
+            <button
+              onClick={() => setActiveTab('clearedAudit')}
+              className={`px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition whitespace-nowrap cursor-pointer ${
+                activeTab === 'clearedAudit' ? 'bg-[#ea580c] text-white shadow-xs' : 'text-[#615149] hover:bg-[#f2e6d7] hover:text-[#2b2320]'
+              }`}
+            >
+              Cleared Order Audit
+            </button>
+          )}
           <button
             onClick={() => setActiveTab('staff')}
             className={`px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${

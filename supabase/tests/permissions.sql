@@ -3,7 +3,7 @@
 begin;
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","email":"owner@example.test"}',true);
-select public.write_records('[{"table":"cafes","id":"migration-test-cafe","action":"set","data":{"name":"Migration Test","ownerId":"11111111-1111-4111-8111-111111111111","memberUids":["11111111-1111-4111-8111-111111111111"],"members":[],"pendingRequests":[],"secretCode":"TEST-ONLY-MIGRATION"}}]');
+select public.write_records('[{"table":"cafes","id":"migration-test-cafe","action":"set","data":{"name":"Migration Test","ownerId":"11111111-1111-4111-8111-111111111111","memberUids":["11111111-1111-4111-8111-111111111111"],"members":[{"uid":"11111111-1111-4111-8111-111111111111","email":"owner@example.test","name":"Owner","role":"owner","joinedAt":"2026-01-01T00:00:00Z"}],"pendingRequests":[],"secretCode":"TEST-ONLY-MIGRATION"}}]');
 select public.write_records('[{"table":"menu_items","cafe_id":"migration-test-cafe","id":"coffee","action":"set","data":{"name":"Coffee","price":100}},{"table":"active_tables","cafe_id":"migration-test-cafe","id":"Table 1","action":"set","data":{"items":[]}}]');
 -- Partial JSON merge preserves required fields and unrelated values.
 select public.write_records('[{"table":"menu_items","cafe_id":"migration-test-cafe","id":"coffee","action":"set","merge":true,"data":{"price":110}}]');

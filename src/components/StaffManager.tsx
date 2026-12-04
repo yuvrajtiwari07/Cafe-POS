@@ -28,6 +28,7 @@ export const StaffManager: React.FC<StaffManagerProps> = ({ cafe, user, onCafeUp
   const [copiedCode, setCopiedCode] = useState(false);
   const [isRegeneratingCode, setIsRegeneratingCode] = useState(false);
   const [showRegenerateConfirm, setShowRegenerateConfirm] = useState(false);
+  const [newOwnerUid, setNewOwnerUid] = useState('');
 
   // Selected role when approving pending request
   const [approvalRoles, setApprovalRoles] = useState<Record<string, StaffRole>>({});
@@ -73,7 +74,7 @@ export const StaffManager: React.FC<StaffManagerProps> = ({ cafe, user, onCafeUp
 
   // Approve Pending Request
   const handleApproveRequest = async (request: JoinRequest) => {
-    const assignedRole = approvalRoles[request.uid] || 'cashier';
+    const assignedRole = approvalRoles[request.uid] || 'staff';
 
     const newMember: StaffMember = {
       uid: request.uid,
@@ -133,8 +134,8 @@ export const StaffManager: React.FC<StaffManagerProps> = ({ cafe, user, onCafeUp
 
   // Change Active Staff Role
   const handleChangeRole = async (uid: string, newRole: StaffRole) => {
-    if (uid === cafe.ownerId) {
-      showToast('Cannot change owner role', 'warning');
+    if (!isOwner || uid === cafe.ownerId || newRole === 'owner') {
+      showToast('Use Transfer Ownership to assign the Owner role.', 'warning');
       return;
     }
 
@@ -157,6 +158,47 @@ export const StaffManager: React.FC<StaffManagerProps> = ({ cafe, user, onCafeUp
 
     onCafeUpdated?.(updatedCafe);
     showToast(`Role updated to ${newRole.toUpperCase()}`, 'success');
+  };
+
+  const handleTransferOwnership = async () => {
+    if (!isOwner || !newOwnerUid || newOwnerUid === cafe.ownerId) return;
+    const incomingOwner = activeMembers.find((member) => member.uid === newOwnerUid);
+    if (!incomingOwner) {
+      showToast('Choose an active team member as the new owner.', 'warning');
+      return;
+    }
+    if (!window.confirm(`Transfer ownership to ${incomingOwner.name}? You will become a Manager.`)) return;
+
+    const now = new Date().toISOString();
+    const updatedMembers = activeMembers.map((member) => {
+      const role: StaffRole = member.uid === incomingOwner.uid
+        ? 'owner'
+        : member.uid === cafe.ownerId || member.role === 'owner'
+        ? 'manager'
+        : (member.role as string) === 'cashier'
+        ? 'staff'
+        : member.role;
+      return { ...member, role };
+    });
+    const updatedCafe: Cafe = {
+      ...cafe,
+      ownerId: incomingOwner.uid,
+      ownerEmail: incomingOwner.email,
+      members: updatedMembers,
+      memberUids: Array.from(new Set([...cafe.memberUids, incomingOwner.uid, cafe.ownerId])),
+      updatedAt: now,
+    };
+    if (cafe.id && cafe.id !== 'default-corner-cafe') {
+      try {
+        await setDoc(doc(db, 'cafes', cafe.id), cleanData(updatedCafe), { merge: true });
+      } catch (e: any) {
+        showToast(`Ownership transfer failed: ${e.message || 'database update error'}`, 'error');
+        return;
+      }
+    }
+    onCafeUpdated?.(updatedCafe);
+    setNewOwnerUid('');
+    showToast(`Ownership transferred to ${incomingOwner.name}.`, 'success');
   };
 
   // Remove Staff Member
@@ -204,7 +246,7 @@ export const StaffManager: React.FC<StaffManagerProps> = ({ cafe, user, onCafeUp
           <div>
             <h2 className="font-bold text-base text-[#2b2320]">Staff & Permissions</h2>
             <p className="text-xs text-[#7d6e67]">
-              Manage cashiers, managers, approvals, and secure join codes
+              Manage staff roles, ownership, approvals, and secure join codes
             </p>
           </div>
         </div>
@@ -289,14 +331,14 @@ export const StaffManager: React.FC<StaffManagerProps> = ({ cafe, user, onCafeUp
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] font-bold text-stone-700">Role:</span>
                       <select
-                        value={approvalRoles[req.uid] || 'cashier'}
+                        value={approvalRoles[req.uid] || 'staff'}
                         onChange={(e) =>
                           setApprovalRoles((prev) => ({ ...prev, [req.uid]: e.target.value as StaffRole }))
                         }
                         className="bg-white border border-[#eedecb] px-2 py-1 rounded-lg text-xs font-semibold outline-hidden"
                       >
-                        <option value="cashier">Cashier</option>
                         <option value="manager">Manager</option>
+                        <option value="staff">Staff</option>
                       </select>
                     </div>
 
@@ -334,10 +376,17 @@ export const StaffManager: React.FC<StaffManagerProps> = ({ cafe, user, onCafeUp
           <span className="text-[11px] text-[#7d6e67]">Authorized team members</span>
         </div>
 
+        {isOwner && activeMembers.length > 1 && <div className="p-3 rounded-xl bg-orange-50 border border-orange-200 flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="flex-1"><p className="text-xs font-bold text-[#2b2320]">Transfer cafe ownership</p><p className="text-[10px] text-[#7d6e67]">The selected member becomes the only Owner. You will become a Manager.</p></div>
+          <select value={newOwnerUid} onChange={(e) => setNewOwnerUid(e.target.value)} className="bg-white border border-[#eedecb] px-2 py-2 rounded-lg text-xs font-semibold min-w-48"><option value="">Select new owner…</option>{activeMembers.filter((member) => member.uid !== cafe.ownerId).map((member) => <option key={member.uid} value={member.uid}>{member.name} · {member.email}</option>)}</select>
+          <button onClick={handleTransferOwnership} disabled={!newOwnerUid} className="px-3 py-2 rounded-lg bg-[#ea580c] disabled:opacity-40 text-white text-xs font-bold">Transfer Ownership</button>
+        </div>}
+
         <div className="divide-y divide-[#eedecb]/70 border border-[#eedecb] rounded-xl overflow-hidden">
           {activeMembers.map((member) => {
             const isSelf = member.uid === user?.uid;
-            const isMemberOwner = member.role === 'owner' || member.uid === cafe.ownerId;
+            const isMemberOwner = member.uid === cafe.ownerId;
+            const memberRole: StaffRole = isMemberOwner ? 'owner' : member.role === 'manager' ? 'manager' : 'staff';
             return (
               <div
                 key={member.uid}
@@ -373,11 +422,10 @@ export const StaffManager: React.FC<StaffManagerProps> = ({ cafe, user, onCafeUp
                 <div className="flex items-center justify-between sm:justify-end gap-2 pt-1 sm:pt-0">
                   {isOwner && !isMemberOwner ? (
                     <select
-                      value={member.role}
+                      value={memberRole}
                       onChange={(e) => handleChangeRole(member.uid, e.target.value as StaffRole)}
                       className="bg-white border border-[#eedecb] px-2 py-1 rounded-lg text-xs font-semibold outline-hidden cursor-pointer"
                     >
-                      <option value="cashier">Cashier</option>
                       <option value="manager">Manager</option>
                       <option value="staff">Staff</option>
                     </select>
@@ -386,12 +434,12 @@ export const StaffManager: React.FC<StaffManagerProps> = ({ cafe, user, onCafeUp
                       className={`px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${
                         isMemberOwner
                           ? 'bg-orange-100 text-[#ea580c]'
-                          : member.role === 'manager'
+                          : memberRole === 'manager'
                           ? 'bg-purple-100 text-purple-800'
                           : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
-                      {member.role}
+                      {memberRole}
                     </span>
                   )}
 

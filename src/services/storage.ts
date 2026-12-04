@@ -1,8 +1,25 @@
-import { Bill, Cafe, LedgerEntry, MenuItem, PrinterConfig, StaffMember, TableOrder, WalletOpeningBalances } from '../types';
+import { Bill, Cafe, ClearedOrderAudit, LedgerEntry, MenuItem, PrinterConfig, StaffMember, TableOrder, WalletOpeningBalances } from '../types';
 import { getLocalDateStr } from '../utils/dateUtils';
 
 const KEY_ACTIVE_CAFE = 'billdedo_sb1_cafe_active';
 const KEY_PRINTER_CFG = 'billdedo_sb1_cafe_printer';
+
+export function getClearedOrderAudits(cafeId: string): ClearedOrderAudit[] {
+  try {
+    return JSON.parse(localStorage.getItem(`billdedo_sb1_cleared_audits_${cafeId}`) || '[]');
+  } catch { return []; }
+}
+
+export function saveClearedOrderAudit(audit: ClearedOrderAudit): void {
+  const current = getClearedOrderAudits(audit.cafeId).filter((entry) => entry.id !== audit.id);
+  localStorage.setItem(`billdedo_sb1_cleared_audits_${audit.cafeId}`, JSON.stringify([audit, ...current]));
+  window.dispatchEvent(new CustomEvent('cleared_audits_updated', { detail: { cafeId: audit.cafeId } }));
+}
+
+export function saveAllClearedOrderAudits(cafeId: string, audits: ClearedOrderAudit[]): void {
+  localStorage.setItem(`billdedo_sb1_cleared_audits_${cafeId}`, JSON.stringify(audits));
+  window.dispatchEvent(new CustomEvent('cleared_audits_updated', { detail: { cafeId } }));
+}
 
 export function getLocalTables(cafeId: string): Record<string, TableOrder> {
   try {

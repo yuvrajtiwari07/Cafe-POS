@@ -544,7 +544,9 @@ export const CafeModal: React.FC<CafeModalProps> = ({
                 </h4>
 
                 <div className="space-y-2">
-                  {currentCafe.members?.map((member) => (
+                  {currentCafe.members?.map((member) => {
+                    const displayRole = member.uid === currentCafe.ownerId ? 'owner' : member.role === 'manager' ? 'manager' : 'staff';
+                    return (
                     <div
                       key={member.uid}
                       className="p-3 bg-white rounded-xl border border-[#eedecb] shadow-xs flex items-center justify-between"
@@ -554,12 +556,12 @@ export const CafeModal: React.FC<CafeModalProps> = ({
                           <span className="font-bold text-[#2b2320] truncate">{member.name}</span>
                           <span
                             className={`text-[9px] font-bold px-1.5 py-0.2 rounded uppercase ${
-                              member.role === 'owner'
+                              displayRole === 'owner'
                                 ? 'bg-amber-100 text-amber-800'
                                 : 'bg-stone-100 text-stone-700'
                             }`}
                           >
-                            {member.role}
+                            {displayRole}
                           </span>
                         </div>
                         <span className="text-[10px] text-[#7d6e67] block truncate">
@@ -567,7 +569,7 @@ export const CafeModal: React.FC<CafeModalProps> = ({
                         </span>
                       </div>
 
-                      {isOwner && member.role !== 'owner' && (
+                      {isOwner && member.uid !== currentCafe.ownerId && (
                         <button
                           onClick={() => handleRemoveMember(member.uid)}
                           className="flex items-center gap-1 px-2 py-1 text-rose-600 hover:bg-rose-50 rounded-lg text-[11px] font-bold transition cursor-pointer"
@@ -578,7 +580,7 @@ export const CafeModal: React.FC<CafeModalProps> = ({
                         </button>
                       )}
                     </div>
-                  ))}
+                  );})}
                 </div>
               </div>
             </div>
